@@ -2639,7 +2639,7 @@ kd = sys.argv[1]
 def_s = os.path.join(kd, "include/linux/susfs_def.h")
 s = open(def_s).read()
 if "CMD_SUSFS_SET_SUS_PATH_UID_FILTER" not in s:
-    s += "\n#define CMD_SUSFS_SET_SUS_PATH_UID_FILTER 0x60030\n"
+    s += "\n#define CMD_SUSFS_SET_SUS_PATH_UID_FILTER 0x55554\n"
     open(def_s, "w").write(s)
 
 hdr_s = os.path.join(kd, "include/linux/susfs.h")
