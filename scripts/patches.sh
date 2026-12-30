@@ -2664,6 +2664,45 @@ if "void susfs_set_sus_path_uid_filter" not in s:
           "\tsusfs_parse_priority_app_strings();\n}\n"
           "u32 ksu_original_types_limit __read_mostly = 0;\n")
 open(susfs_c, "w").write(s)
+
+# Missing hooks required by SukiSU/KernelSU on Linux 5.4:
+# 1) kernel/reboot.c: ksu_handle_sys_reboot() -> handles supercall/install fd
+#    Without this, manager cannot communicate with KSU and root never works.
+reboot_c = os.path.join(kd, "kernel/reboot.c")
+rs = open(reboot_c).read()
+if "ksu_handle_sys_reboot(" not in rs:
+    inc_anchor = "#include <linux/uaccess.h>\n"
+    assert inc_anchor in rs, "include anchor missing in kernel/reboot.c"
+    rs = rs.replace(inc_anchor, inc_anchor + "\n#ifdef CONFIG_KSU\n#include <linux/ksu_hook.h>\n#endif\n", 1)
+    hook_anchor = "\t/* We only trust the superuser with rebooting the system. */\n"
+    assert hook_anchor in rs, "reboot hook anchor missing in kernel/reboot.c"
+    rs = rs.replace(
+        hook_anchor,
+        "#ifdef CONFIG_KSU\n"
+        "\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n"
+        "#endif\n\n" + hook_anchor,
+        1,
+    )
+    open(reboot_c, "w").write(rs)
+
+# 2) fs/read_write.c: ksu_handle_vfs_read() -> init.rc hook for ksud
+rw_c = os.path.join(kd, "fs/read_write.c")
+rws = open(rw_c).read()
+if "ksu_handle_vfs_read(" not in rws:
+    inc_anchor = "#include <asm/unistd.h>\n"
+    assert inc_anchor in rws, "include anchor missing in fs/read_write.c"
+    rws = rws.replace(inc_anchor, inc_anchor + "\n#ifdef CONFIG_KSU\n#include <linux/ksu_hook.h>\n#endif\n", 1)
+    fn_anchor = "ssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)\n{\n\tssize_t ret;\n"
+    assert fn_anchor in rws, "vfs_read anchor missing in fs/read_write.c"
+    rws = rws.replace(
+        fn_anchor,
+        fn_anchor + "\n#ifdef CONFIG_KSU\n"
+        "\tif (unlikely(ksu_vfs_read_hook))\n"
+        "\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n"
+        "#endif\n",
+        1,
+    )
+    open(rw_c, "w").write(rws)
 PY
 	info "SUSFS 2.4.0 kernel-side applied"
 	endgroup
