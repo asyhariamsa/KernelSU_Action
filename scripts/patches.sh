@@ -2627,6 +2627,12 @@ for rel, anchor in [
         assert anchor in s, "anchor missing in " + rel
         s = s.replace(anchor, anchor + "#include <linux/ksu_hook.h>\n", 1)
         open(p, "w").write(s)
+PY
+	( cd "$KERNEL_DIR" && patch -p1 --force --fuzz=10 --no-backup-if-mismatch <"$pf" ) \
+		|| die "SUSFS 2.4.0 kernel patch failed"
+	python3 - "$KERNEL_DIR" <<'PY'
+import os, sys
+kd = sys.argv[1]
 
 # Compatibility aliases: SukiSU builtin-new calls the older
 # sus_path_uid_filter names, while SUSFS v2.4.0 renamed them to priority_uid_filter.
@@ -2658,8 +2664,6 @@ if "void susfs_set_sus_path_uid_filter" not in s:
           "\tsusfs_parse_priority_app_strings();\n}\n")
 open(susfs_c, "w").write(s)
 PY
-	( cd "$KERNEL_DIR" && patch -p1 --force --fuzz=10 --no-backup-if-mismatch <"$pf" ) \
-		|| die "SUSFS 2.4.0 kernel patch failed"
 	info "SUSFS 2.4.0 kernel-side applied"
 	endgroup
 }
