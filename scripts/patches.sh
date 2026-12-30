@@ -2661,7 +2661,8 @@ if "void susfs_set_sus_path_uid_filter" not in s:
           "void susfs_set_sus_path_uid_filter(void __user **user_info) {\n"
           "\tsusfs_set_priority_uid_filter(user_info);\n}\n"
           "void susfs_parse_sus_path_app_strings(void) {\n"
-          "\tsusfs_parse_priority_app_strings();\n}\n")
+          "\tsusfs_parse_priority_app_strings();\n}\n"
+          "u32 ksu_original_types_limit __read_mostly = 0;\n")
 open(susfs_c, "w").write(s)
 PY
 	info "SUSFS 2.4.0 kernel-side applied"
