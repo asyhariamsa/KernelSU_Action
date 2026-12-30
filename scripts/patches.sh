@@ -2667,7 +2667,8 @@ open(susfs_c, "w").write(s)
 
 # Missing hook required by SukiSU/KernelSU on Linux 5.4:
 # kernel/reboot.c: ksu_handle_sys_reboot() -> handles supercall/install fd
-# Without this, manager cannot communicate with KSU and root never works.
+# and SUSFS commands. Return 0 immediately when consumed so non-CAP_SYS_BOOT
+# callers (manager app) don't fall through to `return -EPERM`.
 # (Note: builtin-new unity build keeps ksu_vfs_read_hook/ksu_handle_vfs_read
 #  static and uses ksu_handle_vfs_fstat in fs/stat.c instead.)
 reboot_c = os.path.join(kd, "kernel/reboot.c")
@@ -2681,7 +2682,8 @@ if "ksu_handle_sys_reboot(" not in rs:
     rs = rs.replace(
         hook_anchor,
         "#ifdef CONFIG_KSU\n"
-        "\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n"
+        "\tif (unlikely(ksu_handle_sys_reboot(magic1, magic2, cmd, &arg) == 0))\n"
+        "\t\treturn 0;\n"
         "#endif\n\n" + hook_anchor,
         1,
     )
