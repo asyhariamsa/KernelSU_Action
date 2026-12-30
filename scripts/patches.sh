@@ -2627,6 +2627,36 @@ for rel, anchor in [
         assert anchor in s, "anchor missing in " + rel
         s = s.replace(anchor, anchor + "#include <linux/ksu_hook.h>\n", 1)
         open(p, "w").write(s)
+
+# Compatibility aliases: SukiSU builtin-new calls the older
+# sus_path_uid_filter names, while SUSFS v2.4.0 renamed them to priority_uid_filter.
+def_s = os.path.join(kd, "include/linux/susfs_def.h")
+s = open(def_s).read()
+if "CMD_SUSFS_SET_SUS_PATH_UID_FILTER" not in s:
+    s += "\n#define CMD_SUSFS_SET_SUS_PATH_UID_FILTER 0x60030\n"
+    open(def_s, "w").write(s)
+
+hdr_s = os.path.join(kd, "include/linux/susfs.h")
+s = open(hdr_s).read()
+if "susfs_set_sus_path_uid_filter" not in s:
+    s += "\nvoid susfs_set_sus_path_uid_filter(void __user **user_info);\n"
+    s += "void susfs_parse_sus_path_app_strings(void);\n"
+    open(hdr_s, "w").write(s)
+
+susfs_c = os.path.join(kd, "fs/susfs.c")
+s = open(susfs_c).read()
+old_else = "#define SUSFS_LOGI(fmt, ...) \n#define SUSFS_LOGE(fmt, ...) \n"
+new_else = ("#define SUSFS_LOGI(fmt, ...) \n#define SUSFS_LOGE(fmt, ...) \n"
+            "#define SUSFS_LOGI_RL(fmt, ...) \n#define SUSFS_LOGE_RL(fmt, ...) \n")
+if old_else in s:
+    s = s.replace(old_else, new_else, 1)
+if "void susfs_set_sus_path_uid_filter" not in s:
+    s += ("\n/* chrollo: alias for SukiSU builtin-new's older SUS_PATH_UID_FILTER names */\n"
+          "void susfs_set_sus_path_uid_filter(void __user **user_info) {\n"
+          "\tsusfs_set_priority_uid_filter(user_info);\n}\n"
+          "void susfs_parse_sus_path_app_strings(void) {\n"
+          "\tsusfs_parse_priority_app_strings();\n}\n")
+open(susfs_c, "w").write(s)
 PY
 	( cd "$KERNEL_DIR" && patch -p1 --force --fuzz=10 --no-backup-if-mismatch <"$pf" ) \
 		|| die "SUSFS 2.4.0 kernel patch failed"
