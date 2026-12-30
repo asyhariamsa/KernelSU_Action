@@ -2604,14 +2604,29 @@ kh_b64 = (
 open(os.path.join(kd, "include/linux/ksu_hook.h"), "wb").write(
     base64.b64decode("".join(kh_b64.split())))
 
-# Voltage tree lacks the ksu_hook.h include that fs/open.c inline hooks need.
-open_c = os.path.join(kd, "fs/open.c")
-s = open(open_c).read()
-if "#include <linux/ksu_hook.h>" not in s:
-    anchor = "#include <linux/compat.h>\n"
-    assert anchor in s, "fs/open.c anchor missing"
-    s = s.replace(anchor, anchor + "#include <linux/ksu_hook.h>\n", 1)
-    open(open_c, "w").write(s)
+sc_b64 = (
+    "LyogU1BEWC1MaWNlbnNlLUlkZW50aWZpZXI6IEdQTC0yLjAgKi8KI2lmbmRlZiBfTElOVVhfU1VLSVNVX0NPTVBBVF9ICiNkZWZpbmUgX0xJTlVYX1NVS0lT"
+    "VV9DT01QQVRfSAoKI2luY2x1ZGUgPGxpbnV4L3ZlcnNpb24uaD4KCi8qCiAqIDUuNCBjb21wYXRpYmlsaXR5IGRlZmluaXRpb25zIGZvciBTdWtpU1UtVWx0"
+    "cmEuCiAqIE5vdGU6IHZkc29fY2xvY2tfbW9kZSBpbiBzdHJ1Y3QgY2xvY2tzb3VyY2UgaXMgYWxpYXNlZCB0byBhcmNoZGF0YS5jbG9ja19tb2RlCiAqIHZp"
+    "YSBhbiBhbm9ueW1vdXMgdW5pb24gaW4gaW5jbHVkZS9saW51eC9jbG9ja3NvdXJjZS5oIHRvIHByZXNlcnZlIGV4YWN0IHN0cnVjdAogKiBzaXplIGFuZCBs"
+    "YXlvdXQgd2l0aG91dCBjb3JydXB0aW5nIHRoZSAnZW51bSB2ZHNvX2Nsb2NrX21vZGUnIHR5cGUgdG9rZW4uCiAqLwoKI2VuZGlmIC8qIF9MSU5VWF9TVUtJ"
+    "U1VfQ09NUEFUX0ggKi8K"
+)
+open(os.path.join(kd, "include/linux/sukisu_compat.h"), "wb").write(
+    base64.b64decode("".join(sc_b64.split())))
+
+# Voltage tree lacks the ksu_hook.h includes that inline hooks need.
+for rel, anchor in [
+    ("fs/exec.c", "#include <linux/slab.h>\n"),
+    ("fs/open.c", "#include <linux/compat.h>\n"),
+    ("fs/stat.c", "#include <linux/compat.h>\n"),
+]:
+    p = os.path.join(kd, rel)
+    s = open(p).read()
+    if "#include <linux/ksu_hook.h>" not in s:
+        assert anchor in s, "anchor missing in " + rel
+        s = s.replace(anchor, anchor + "#include <linux/ksu_hook.h>\n", 1)
+        open(p, "w").write(s)
 PY
 	( cd "$KERNEL_DIR" && patch -p1 --force --fuzz=10 --no-backup-if-mismatch <"$pf" ) \
 		|| die "SUSFS 2.4.0 kernel patch failed"
