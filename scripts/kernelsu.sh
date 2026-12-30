@@ -118,10 +118,12 @@ ksu_install() {
 		warn "Pin KSU_REF (e.g. a tag) if you need reproducible builds."
 	fi
 
-	# The backup's setup.sh still clones the now-deleted upstream URL.
-	# Pre-clone it ourselves so setup.sh sees ${dir}/ and skips that clone.
-	if [ "$variant" = "backslashxx" ] && [ ! -d "${KERNEL_DIR}/${dir}" ]; then
-		group "Cloning xxKSU backup"
+	# Pre-clone the requested ref directly so setup.sh never silently falls back
+	# to the default branch (e.g. SukiSU-Ultra's setup.sh clones with --single-branch
+	# on 'main', causing `git checkout builtin-new` to fail with pathspec error and
+	# silently leave the tree on 'main' without SUSFS or 5.4 built-in support).
+	if [ -n "$ref" ] && [ ! -d "${KERNEL_DIR}/${dir}" ]; then
+		group "Cloning ${name} (${ref})"
 		git clone --depth 1 --branch "$ref" "$repo" "${KERNEL_DIR}/${dir}" \
 			|| die "failed to clone ${repo} at ${ref}"
 		endgroup
@@ -174,8 +176,11 @@ ksu_install() {
 	if [ -n "$ref" ]; then
 		local want
 		want=$(git -C "$ksu_dir" rev-parse --verify --quiet "$ref^{commit}" 2>/dev/null || true)
-		if [ -n "$want" ] && [ "$want" != "$(git -C "$ksu_dir" rev-parse HEAD)" ]; then
-			die "${name} is checked out at ${head_desc}, not the requested ref '${ref}'"
+		if [ -z "$want" ]; then
+			want=$(git ls-remote "$repo" "refs/heads/${ref}" "refs/tags/${ref}^{}" "refs/tags/${ref}" 2>/dev/null | head -n1 | awk '{print $1}')
+		fi
+		if [ -z "$want" ] || [ "$want" != "$(git -C "$ksu_dir" rev-parse HEAD)" ]; then
+			die "${name} is checked out at ${head_desc} ($(git -C "$ksu_dir" rev-parse HEAD)), not the requested ref '${ref}' (${want:-unresolved})"
 		fi
 	fi
 	ok "${name} installed at ${head_desc} (${head_sha})"
