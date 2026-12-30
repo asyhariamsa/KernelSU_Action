@@ -478,9 +478,9 @@ PY
 susfs24_apply() {
 	group "Applying SUSFS 2.4.0 kernel-side (5.4 inline hook)"
 	local pf="${WORKSPACE}/susfs24-chrollo.patch"
-	python3 - "$pf" <<'PY'
-import sys, base64
-pf = sys.argv[1]
+	python3 - "$pf" "$KERNEL_DIR" <<'PY'
+import sys, os, base64
+pf, kd = sys.argv[1], sys.argv[2]
 b64 = (
     "ZGlmZiAtLWdpdCBhL2Jsb2NrL2lvcHJpby5jIGIvYmxvY2svaW9wcmlvLmMKaW5kZXggNThlYTM2OC4uNjFkMWYwMyAxMDA2NDQKLS0tIGEvYmxvY2svaW9w"
     "cmlvLmMKKysrIGIvYmxvY2svaW9wcmlvLmMKQEAgLTkxLDYgKzkxLDEwIEBAIGludCBpb3ByaW9fY2hlY2tfY2FwKGludCBpb3ByaW8pCiAJcmV0dXJuIDA7"
@@ -2555,6 +2555,63 @@ b64 = (
     "c3RhdHVzLT5zZXF1ZW5jZSsrOwogCQlzbXBfd21iKCk7CiAK"
 )
 open(pf, "wb").write(base64.b64decode("".join(b64.split())))
+
+kh_b64 = (
+    "LyogU1BEWC1MaWNlbnNlLUlkZW50aWZpZXI6IEdQTC0yLjAtb25seSAqLwovKgogKiBTaGFyZWQgZGVjbGFyYXRpb25zIGZvciBzeW1ib2xzIHRoYXQgYXJl"
+    "IGRlZmluZWQgYnkgS2VybmVsU1UvU3VraVNVCiAqICh0aGUgS2VybmVsU1UvIHN1Ym1vZHVsZSkgYnV0IHVzZWQgYnkgdGhlIGluLXRyZWUgS1NVL1NVU0ZT"
+    "IGhvb2tzLgogKgogKiBLZWVwaW5nIHRoZXNlIGRlY2xhcmF0aW9ucyBpbiBvbmUgcGxhY2UgYXZvaWRzIHRoZSBsb2NhbCAiZXh0ZXJuIgogKiBkcmlmdCB0"
+    "aGF0IGNhdXNlZCBrc3VfaXNfaW5pdF9yY19ob29rX2VuYWJsZWQgdG8gYmUgZGVjbGFyZWQgYXMgYQogKiBzdGF0aWNfa2V5X2ZhbHNlIHdoaWxlIHRoZSBk"
+    "ZWZpbml0aW9uIHVzZWQgREVGSU5FX1NUQVRJQ19LRVlfVFJVRS4KICoKICogVGhpcyBoZWFkZXIgaXMgZGVsaWJlcmF0ZWx5IHNlbGYtY29udGFpbmVkOiBp"
+    "dCBvbmx5IG5lZWRzIGZvcndhcmQKICogZGVjbGFyYXRpb25zIGFuZCBiYXNpYyBpbnRlZ2VyIHR5cGVzLiAgZHJpdmVycy9NYWtlZmlsZSBmb3JjZS1pbmNs"
+    "dWRlcwogKiBpdCBpbnRvIHRoZSBLZXJuZWxTVSBidWlsZCBzbyB0aGF0IGV2ZXJ5IGRlZmluaXRpb24gaXMgY2hlY2tlZCBhZ2FpbnN0CiAqIHRoZXNlIGRl"
+    "Y2xhcmF0aW9ucyBhbmQgYW55IHR5cGUgbWlzbWF0Y2ggZmFpbHMgdGhlIGJ1aWxkLgogKi8KI2lmbmRlZiBfTElOVVhfS1NVX0hPT0tfSAojZGVmaW5lIF9M"
+    "SU5VWF9LU1VfSE9PS19ICgojaW5jbHVkZSA8bGludXgvdHlwZXMuaD4KI2luY2x1ZGUgPGxpbnV4L2NvbXBpbGVyX3R5cGVzLmg+CiNpbmNsdWRlIDxsaW51"
+    "eC92ZXJzaW9uLmg+CgpzdHJ1Y3QgY3JlZDsKc3RydWN0IGZpbGU7CnN0cnVjdCBmaWxlbmFtZTsKc3RydWN0IHBhZ2U7CnN0cnVjdCBzdGF0aWNfa2V5X2Zh"
+    "bHNlOwpzdHJ1Y3Qgc3RhdGljX2tleV90cnVlOwpzdHJ1Y3QgdXNlcl9hcmdfcHRyOwoKI2lmZGVmIENPTkZJR19LU1UKCi8qIHJ1bnRpbWUva3N1ZC5jICov"
+    "CmV4dGVybiBib29sIGtzdV92ZnNfcmVhZF9ob29rOwpleHRlcm4gYm9vbCBrc3VfZXhlY3ZlYXRfaG9vazsKZXh0ZXJuIGJvb2wga3N1X2lucHV0X2hvb2s7"
+    "CmV4dGVybiBzdHJ1Y3Qgc3RhdGljX2tleV90cnVlIGtzdV9pc19pbml0X3JjX2hvb2tfZW5hYmxlZDsKZXh0ZXJuIHN0cnVjdCBzdGF0aWNfa2V5X3RydWUg"
+    "a3N1X2lzX2lucHV0X2hvb2tfZW5hYmxlZDsKZXh0ZXJuIHN0cnVjdCBzdGF0aWNfa2V5X3RydWUgaXNfaW5pdF9zZWNvbmRfc3RhZ2Vfbm90X2V4ZWN1dGVk"
+    "OwpleHRlcm4gc3RydWN0IHN0YXRpY19rZXlfdHJ1ZSBpc19maXJzdF96eWdvdGU7CmV4dGVybiBpbnQga3N1X2hhbmRsZV92ZnNfcmVhZChzdHJ1Y3QgZmls"
+    "ZSAqKmZpbGVfcHRyLCBjaGFyIF9fdXNlciAqKmJ1Zl9wdHIsCgkJCSAgICAgICBzaXplX3QgKmNvdW50X3B0ciwgbG9mZl90ICoqcG9zKTsKZXh0ZXJuIHZv"
+    "aWQga3N1X2hhbmRsZV92ZnNfZnN0YXQoaW50IGZkLCBsb2ZmX3QgKmtzdGF0X3NpemVfcHRyKTsKCi8qIGZlYXR1cmUvc3Vjb21wYXQuYyAqLwpleHRlcm4g"
+    "Ym9vbCBrc3Vfc3VfY29tcGF0X2VuYWJsZWQ7CmV4dGVybiBpbnQga3N1X2hhbmRsZV9leGVjdmVhdChpbnQgKmZkLCBzdHJ1Y3QgZmlsZW5hbWUgKipmaWxl"
+    "bmFtZV9wdHIsCgkJCSAgICAgICB2b2lkICphcmd2LCB2b2lkICplbnZwLCBpbnQgKmZsYWdzKTsKZXh0ZXJuIGludCBrc3VfaGFuZGxlX2V4ZWN2ZWF0X3N1"
+    "Y29tcGF0KGludCAqZmQsIHN0cnVjdCBmaWxlbmFtZSAqKmZpbGVuYW1lX3B0ciwKCQkJCQl2b2lkICphcmd2X3VzZXIsIHZvaWQgKmVudnBfdXNlciwKCQkJ"
+    "CQlpbnQgKmZsYWdzKTsKZXh0ZXJuIGludCBrc3VfaGFuZGxlX3Bvc3RfZXhlY3ZlYXRfc3Vjb21wYXQoaW50ICpmZCwgc3RydWN0IGZpbGVuYW1lICoqZmls"
+    "ZW5hbWVfcHRyLAoJCQkJCSAgICAgdm9pZCAqYXJndl91c2VyLCB2b2lkICplbnZwX3VzZXIsCgkJCQkJICAgICBpbnQgKmZsYWdzLCBpbnQgKnJldHZhbCk7"
+    "CiNpZmRlZiBDT05GSUdfS1NVX1NVU0ZTCmV4dGVybiBpbnQga3N1X2hhbmRsZV9mYWNjZXNzYXQoaW50ICpkZmQsIHN0cnVjdCBmaWxlbmFtZSAqKmZpbGVu"
+    "YW1lLAoJCQkJaW50ICptb2RlLCBpbnQgKl9fdW51c2VkX2ZsYWdzKTsKZXh0ZXJuIGludCBrc3VfaGFuZGxlX3N0YXQoaW50ICpkZmQsIHN0cnVjdCBmaWxl"
+    "bmFtZSAqKmZpbGVuYW1lLCBpbnQgKmZsYWdzKTsKI2Vsc2UKZXh0ZXJuIGludCBrc3VfaGFuZGxlX2ZhY2Nlc3NhdChpbnQgKmRmZCwgY29uc3QgY2hhciBf"
+    "X3VzZXIgKipmaWxlbmFtZV91c2VyLAoJCQkJaW50ICptb2RlLCBpbnQgKl9fdW51c2VkX2ZsYWdzKTsKZXh0ZXJuIGludCBrc3VfaGFuZGxlX3N0YXQoaW50"
+    "ICpkZmQsIGNvbnN0IGNoYXIgX191c2VyICoqZmlsZW5hbWVfdXNlciwKCQkJICAgaW50ICpmbGFncyk7CmV4dGVybiBpbnQga3N1X2hhbmRsZV9leGVjdmVf"
+    "c3Vjb21wYXQoaW50ICpmZCwgY29uc3QgY2hhciBfX3VzZXIgKipmaWxlbmFtZV91c2VyLAoJCQkJICAgICAgdm9pZCAqYXJndiwgdm9pZCAqX19uZXZlcl91"
+    "c2VfZW52cCwKCQkJCSAgICAgIGludCAqX19uZXZlcl91c2VfZmxhZ3MpOwojZW5kaWYKCi8qIHByZWluaXQvcHJlaW5pdC5jICovCiNpZm5kZWYgS1NVX05P"
+    "X1BSRUlOSVQKZXh0ZXJuIGludCBrc3Vfc2V0dXBfcHJlaW5pdF9maWxlKHN0cnVjdCBmaWxlbmFtZSAqKmZpbGVuYW1lX3B0ciwKCQkJCSAgc3RydWN0IHVz"
+    "ZXJfYXJnX3B0ciAqYXJndl91c2VyKTsKZXh0ZXJuIGludCBrc3VfcHJlaW5pdF9oYW5kbGVfcG9zdF9leGVjdmVhdChpbnQgKmZkLCBzdHJ1Y3QgZmlsZW5h"
+    "bWUgKipmaWxlbmFtZV9wdHIsCgkJCQkJICAgIHZvaWQgKmFyZ3ZfdXNlciwgdm9pZCAqZW52cF91c2VyLAoJCQkJCSAgICBpbnQgKmZsYWdzLCBpbnQgKnJl"
+    "dHZhbCwgaW50ICpwcmVpbml0X2ZkKTsKI2VuZGlmCgovKiBzdXBlcmNhbGwve2Rpc3BhdGNoLHN1cGVyY2FsbH0uYyAqLwpleHRlcm4gaW50IGtzdV9oYW5k"
+    "bGVfc3lzX3JlYm9vdChpbnQgbWFnaWMxLCBpbnQgbWFnaWMyLCB1bnNpZ25lZCBpbnQgY21kLAoJCQkJIHZvaWQgX191c2VyICoqYXJnKTsKCi8qIGhvb2sv"
+    "bHNtX2hvb2suYyAqLwpleHRlcm4gaW50IGtzdV9oYW5kbGVfc2V0cmVzdWlkKHVpZF90IHJ1aWQsIHVpZF90IGV1aWQsIHVpZF90IHN1aWQpOwoKLyogcG9s"
+    "aWN5L2FsbG93bGlzdC5jICovCmV4dGVybiBib29sIF9fa3N1X2lzX2FsbG93X3VpZF9mb3JfY3VycmVudCh1aWRfdCB1aWQpOwoKLyoga3N1X21haW4uYyAq"
+    "LwpleHRlcm4gc3RydWN0IGNyZWQgKmtzdV9jcmVkOwoKLyogc2VsaW51eC9zZWxpbnV4LmMgKEtTVS1kZWZpbmVkIFNVU0ZTIGdsb2JhbHMpICovCiNpZmRl"
+    "ZiBDT05GSUdfS1NVX1NVU0ZTCmV4dGVybiB1MzIgc3VzZnNfa3N1X3NpZDsKZXh0ZXJuIHUzMiBzdXNmc19wcml2X2FwcF9zaWQ7CiNlbmRpZgoKLyogZmVh"
+    "dHVyZS9zZWxpbnV4X2hpZGUuYyAqLwpleHRlcm4gc3RydWN0IHBhZ2UgKmZha2Vfc3RhdHVzOwpleHRlcm4gc3RydWN0IHN0YXRpY19rZXlfZmFsc2UgZmFr"
+    "ZV9zdGF0dXNfaW5pdGlhbGl6ZV9rZXk7CmV4dGVybiBib29sIGtzdV9zZWxpbnV4X2hpZGVfcnVubmluZzsKZXh0ZXJuIGJvb2wga3N1X3NlbGludXhfaGlk"
+    "ZV9lbmFibGVkOwpleHRlcm4gdTMyIGtzdV9vcmlnaW5hbF90eXBlc19saW1pdDsKZXh0ZXJuIHZvaWQgaW5pdGlhbGl6ZV9mYWtlX3N0YXR1cyh2b2lkKTsK"
+    "Ci8qIGZlYXR1cmUvYXZjX3Nwb29mLmMgKi8KZXh0ZXJuIHZvaWQga3N1X2F2Y19zcG9vZl9pbml0KHZvaWQpOwpleHRlcm4gdm9pZCBrc3VfYXZjX3Nwb29m"
+    "X2V4aXQodm9pZCk7CgojZW5kaWYgLyogQ09ORklHX0tTVSAqLwoKI2VuZGlmIC8qIF9MSU5VWF9LU1VfSE9PS19IICovCg=="
+)
+open(os.path.join(kd, "include/linux/ksu_hook.h"), "wb").write(
+    base64.b64decode("".join(kh_b64.split())))
+
+# Voltage tree lacks the ksu_hook.h include that fs/open.c inline hooks need.
+open_c = os.path.join(kd, "fs/open.c")
+s = open(open_c).read()
+if "#include <linux/ksu_hook.h>" not in s:
+    anchor = "#include <linux/compat.h>\n"
+    assert anchor in s, "fs/open.c anchor missing"
+    s = s.replace(anchor, anchor + "#include <linux/ksu_hook.h>\n", 1)
+    open(open_c, "w").write(s)
 PY
 	( cd "$KERNEL_DIR" && patch -p1 --force --fuzz=10 --no-backup-if-mismatch <"$pf" ) \
 		|| die "SUSFS 2.4.0 kernel patch failed"
