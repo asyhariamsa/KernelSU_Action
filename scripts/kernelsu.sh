@@ -120,6 +120,30 @@ ksu_install() {
 #endif /* _LINUX_STATIC_CALL_H */
 EOF
 		fi
+		# Linux 5.4 stores vdso clock mode in struct clocksource.archdata.clock_mode.
+		# Mirror EscapeV's anonymous union in include/linux/clocksource.h so
+		# drivers/kernelsu/extension/cpu_spoof.c compiles cleanly.
+		python3 - "${KERNEL_DIR}/include/linux/clocksource.h" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if "vdso_clock_mode" not in s:
+    old = "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n\tstruct arch_clocksource_data archdata;\n#endif"
+    new = (
+        "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n"
+        "\tunion {\n"
+        "\t\tstruct arch_clocksource_data archdata;\n"
+        "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0)\n"
+        "\t\tstruct {\n"
+        "\t\t\tenum vdso_clock_mode vdso_clock_mode;\n"
+        "\t\t};\n"
+        "#endif\n"
+        "\t};\n"
+        "#endif"
+    )
+    assert old in s, "arch_clocksource_data anchor missing in include/linux/clocksource.h"
+    open(p, "w").write(s.replace(old, new, 1))
+PY
 		local head_sha
 		head_sha=$(git -C "$tmp_dir" rev-parse --short HEAD)
 		rm -rf "$tmp_dir"
