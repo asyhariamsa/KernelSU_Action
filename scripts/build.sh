@@ -155,7 +155,7 @@ build_kernel() {
 	# SukiSU-Ultra's preinit runner needs $(objtree)/usr/include/linux/unistd.h.
 	# VectorKernel's own build.sh runs `make headers_install` before compiling;
 	# without it the submodule defines KSU_NO_PREINIT and fs/exec.c fails to link.
-	if [ -f "${KERNEL_DIR}/KernelSU/kernel/preinit/preinit.c" ]; then
+	if [ -f "${KERNEL_DIR}/KernelSU/kernel/preinit/preinit.c" ] || [ -f "${KERNEL_DIR}/drivers/kernelsu/preinit/preinit.c" ]; then
 		info "Generating UAPI headers for KernelSU preinit"
 		make -j"$JOBS" CC=clang $args headers_install \
 			|| die "headers_install failed"

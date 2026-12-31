@@ -58,6 +58,10 @@ ksu_registry() {
 		echo "https://github.com/ReSukiSU/ReSukiSU|main|KernelSU|main|main|-|ReSukiSU" ;;
 	rsuntk)
 		echo "https://github.com/rsuntk/KernelSU|main|KernelSU|main|main|susfs-rksu-master|RKSU (rsuntk)" ;;
+	escapev-sukisu)
+		# Use the exact drivers/kernelsu/ directory from RvlDX/EscapeV-Kernel
+		# (proven working on veux 5.4 with SukiSU Nova v3.0.0 + SUSFS v2.4.0 + 3 managers).
+		echo "https://github.com/RvlDX/EscapeV-Kernel|17-susfs|drivers/kernelsu|17-susfs|17-susfs|17-susfs|SukiSU-Nova (EscapeV)" ;;
 	backslashxx)
 		# backslashxx/KernelSU was deleted upstream on 2026-11-24.
 		# Najip/xxKSU is a byte-preserving backup (KSU_VERSION 32733,
@@ -87,6 +91,49 @@ ksu_install() {
 
 	group "Installing ${name}"
 	info "repository: ${repo}"
+
+	# Fast path for escapev-sukisu: sparse-checkout only drivers/kernelsu/ from
+	# EscapeV-Kernel while keeping the user's own VoltageOS kernel source untouched.
+	if [ "$variant" = "escapev-sukisu" ]; then
+		local ref=${requested_ref:-17-susfs}
+		local tmp_dir="${WORKSPACE}/escapev-ksu-src"
+		rm -rf "$tmp_dir" "${KERNEL_DIR}/drivers/kernelsu"
+		git clone --depth 1 --branch "$ref" --filter=blob:none --sparse "$repo" "$tmp_dir" \
+			|| die "failed to sparse-clone ${repo} at ${ref}"
+		git -C "$tmp_dir" sparse-checkout set drivers/kernelsu \
+			|| die "failed to sparse-checkout drivers/kernelsu from ${repo}"
+		cp -a "${tmp_dir}/drivers/kernelsu" "${KERNEL_DIR}/drivers/kernelsu"
+		local head_sha
+		head_sha=$(git -C "$tmp_dir" rev-parse --short HEAD)
+		rm -rf "$tmp_dir"
+
+		local driver_makefile="${KERNEL_DIR}/drivers/Makefile"
+		local driver_kconfig="${KERNEL_DIR}/drivers/Kconfig"
+		if ! grep -qE '^[[:space:]]*obj-\$\(CONFIG_KSU\)[[:space:]]*\+=[[:space:]]*kernelsu/?[[:space:]]*$' "$driver_makefile"; then
+			printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >>"$driver_makefile"
+		fi
+		if ! grep -q 'drivers/kernelsu/Kconfig' "$driver_kconfig"; then
+			sed -i '/^endmenu$/i source "drivers/kernelsu/Kconfig"\n' "$driver_kconfig"
+		fi
+		grep -q 'drivers/kernelsu/Kconfig' "$driver_kconfig" \
+			|| die "failed to wire drivers/kernelsu/Kconfig into drivers/Kconfig"
+
+		local kver
+		kver=$(kernel_version "$KERNEL_DIR" || echo "0.0")
+		export_env KSU_DIR "drivers/kernelsu"
+		export_env KSU_NAME "$name"
+		export_env KSU_REF_RESOLVED "$ref"
+		export_env KSU_VERSION_LABEL "${ref}-${head_sha}"
+		export_env KSU_COMMIT_COUNT "1"
+		export_env KSU_SUSFS_BUNDLED_REFS "17-susfs"
+		export_env UPLOADNAME "-SukiSU-EscapeV_${ref}-${head_sha}"
+		ksu_resolve_hook_mode "${KSU_HOOK_MODE:-none}" "$kver"
+		ok "${name} installed from ${repo} (${ref} @ ${head_sha})"
+		summary "| KernelSU variant | \`${name}\` |"
+		summary "| KernelSU ref | \`${ref}\` -> \`${head_sha}\` |"
+		endgroup
+		return 0
+	fi
 
 	# Decide which ref to check out.
 	local kver ref=$requested_ref
