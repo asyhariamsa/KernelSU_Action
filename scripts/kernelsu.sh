@@ -128,6 +128,8 @@ import sys
 p = sys.argv[1]
 s = open(p).read()
 if "vdso_clock_mode" not in s:
+    if "#include <linux/version.h>" not in s:
+        s = "#include <linux/version.h>\n" + s
     old = "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n\tstruct arch_clocksource_data archdata;\n#endif"
     new = (
         "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n"
@@ -143,6 +145,8 @@ if "vdso_clock_mode" not in s:
     )
     assert old in s, "arch_clocksource_data anchor missing in include/linux/clocksource.h"
     open(p, "w").write(s.replace(old, new, 1))
+elif "#include <linux/version.h>" not in s:
+    open(p, "w").write("#include <linux/version.h>\n" + s)
 PY
 		local head_sha
 		head_sha=$(git -C "$tmp_dir" rev-parse --short HEAD)
