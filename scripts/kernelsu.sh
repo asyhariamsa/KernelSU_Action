@@ -103,6 +103,23 @@ ksu_install() {
 		git -C "$tmp_dir" sparse-checkout set drivers/kernelsu \
 			|| die "failed to sparse-checkout drivers/kernelsu from ${repo}"
 		cp -a "${tmp_dir}/drivers/kernelsu" "${KERNEL_DIR}/drivers/kernelsu"
+		if [ ! -f "${KERNEL_DIR}/include/linux/static_call.h" ]; then
+			cat >"${KERNEL_DIR}/include/linux/static_call.h" <<'EOF'
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _LINUX_STATIC_CALL_H
+#define _LINUX_STATIC_CALL_H
+
+#include <linux/version.h>
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+#include_next <linux/static_call.h>
+#else
+#include <linux/sukisu_compat.h>
+#endif
+
+#endif /* _LINUX_STATIC_CALL_H */
+EOF
+		fi
 		local head_sha
 		head_sha=$(git -C "$tmp_dir" rev-parse --short HEAD)
 		rm -rf "$tmp_dir"
