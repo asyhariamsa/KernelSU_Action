@@ -465,6 +465,27 @@ rep('''\tpanel->dsi_refresh_flag = 60;
 \t}''',
     'refresh flag')
 
+# Drop sub-60 Hz DFPS entries (e.g. 30 Hz) to prevent low-brightness AMOLED flicker
+rep('''\tdfps_caps->dfps_support = true;
+
+\t/* calculate max and min fps */''',
+    '''\tdfps_caps->dfps_support = true;
+
+\t/* Drop sub-60 Hz DFPS modes (30 Hz flickers badly at low brightness on k6s). */
+\t{
+\t\tu32 keep = 0;
+
+\t\tfor (i = 0; i < dfps_caps->dfps_list_len; i++) {
+\t\t\tif (dfps_caps->dfps_list[i] >= 60)
+\t\t\t\tdfps_caps->dfps_list[keep++] = dfps_caps->dfps_list[i];
+\t\t}
+\t\tif (keep > 0)
+\t\t\tdfps_caps->dfps_list_len = keep;
+\t}
+
+\t/* calculate max and min fps */''',
+    'drop sub-60Hz DFPS')
+
 open(p, 'w').write(s)
 PY
 	info "k6s 90 Hz DFPS driver patch applied"
