@@ -61,7 +61,7 @@ ksu_registry() {
 	escapev-sukisu)
 		# Use the exact drivers/kernelsu/ directory from RvlDX/EscapeV-Kernel
 		# (proven working on veux 5.4 with SukiSU Nova v3.0.0 + SUSFS v2.4.0 + 3 managers).
-		echo "https://github.com/RvlDX/EscapeV-Kernel|17-susfs|drivers/kernelsu|17-susfs|17-susfs|17-susfs|SukiSU-Nova (EscapeV)" ;;
+		echo "https://github.com/RvlDX/EscapeV-Kernel|17-susfs|drivers/kernelsu|17-susfs|17-susfs|17-susfs|SukiSU-Nova" ;;
 	backslashxx)
 		# backslashxx/KernelSU was deleted upstream on 2026-11-24.
 		# Najip/xxKSU is a byte-preserving backup (KSU_VERSION 32733,
@@ -171,7 +171,7 @@ PY
 		export_env KSU_VERSION_LABEL "${ref}-${head_sha}"
 		export_env KSU_COMMIT_COUNT "1"
 		export_env KSU_SUSFS_BUNDLED_REFS "17-susfs"
-		export_env UPLOADNAME "-SukiSU-EscapeV_${ref}-${head_sha}"
+		export_env UPLOADNAME "-SukiSU-Nova_${ref}-${head_sha}"
 		ksu_resolve_hook_mode "${KSU_HOOK_MODE:-none}" "$kver"
 		ok "${name} installed from ${repo} (${ref} @ ${head_sha})"
 		summary "| KernelSU variant | \`${name}\` |"
