@@ -138,10 +138,24 @@ build_kernel() {
 	make -j"$JOBS" CC=clang $args "${KERNEL_CONFIG}" \
 		|| die "defconfig generation failed"
 
+	info "Effective KSU/SUSFS/ADIOS options in out/.config:"
+	grep -E '^(CONFIG_KSU|CONFIG_KPM|CONFIG_MQ_IOSCHED_ADIOS|CONFIG_LOCALVERSION|CONFIG_THINLTO|CONFIG_LTO_CLANG|CONFIG_STACKPROTECTOR)' "${OUT}/.config" || true
+	if [ "${KSU_VARIANT:-none}" != "none" ]; then
+		grep -q '^CONFIG_KSU=y$' "${OUT}/.config" \
+			|| die "CONFIG_KSU=y is NOT enabled in out/.config (dropped by Kconfig?)."
+	fi
+	if grep -q '^CONFIG_KSU_SUSFS=y$' "$DEFCONFIG_PATH"; then
+		grep -q '^CONFIG_KSU_SUSFS=y$' "${OUT}/.config" \
+			|| die "CONFIG_KSU_SUSFS=y is NOT enabled in out/.config (dropped by Kconfig?)."
+	fi
+	info "Wiring check:"
+	grep -n 'kernelsu' "${KERNEL_DIR}/drivers/Makefile" "${KERNEL_DIR}/drivers/Kconfig" || true
+	grep -n 'susfs' "${KERNEL_DIR}/fs/Makefile" || true
+
 	# SukiSU-Ultra's preinit runner needs $(objtree)/usr/include/linux/unistd.h.
 	# VectorKernel's own build.sh runs `make headers_install` before compiling;
 	# without it the submodule defines KSU_NO_PREINIT and fs/exec.c fails to link.
-	if [ -f "${KERNEL_DIR}/KernelSU/kernel/preinit/preinit.c" ]; then
+	if [ -f "${KERNEL_DIR}/KernelSU/kernel/preinit/preinit.c" ] || [ -f "${KERNEL_DIR}/drivers/kernelsu/preinit/preinit.c" ]; then
 		info "Generating UAPI headers for KernelSU preinit"
 		make -j"$JOBS" CC=clang $args headers_install \
 			|| die "headers_install failed"
@@ -188,6 +202,14 @@ check_output() {
 	# before packaging.
 	if is_true "${ENABLE_KPM:-false}"; then
 		kpm_patch_image "$image"
+	fi
+
+	# Sanity check: fail loudly if KSU/SUSFS code was somehow excluded from Image.
+	if [ "${KSU_VARIANT:-none}" != "none" ]; then
+		if ! grep -a -qE 'com\.sukisu\.nova|susfs is initialized|KernelSU:' "$image"; then
+			die "Built Image (${image}) does NOT contain SukiSU/SUSFS strings! Check out/.config and drivers/kernelsu build log."
+		fi
+		ok "Verified SukiSU/SUSFS strings present in ${KERNEL_IMAGE_NAME}"
 	fi
 
 	# Record the version string the kernel actually reports.

@@ -465,6 +465,27 @@ rep('''\tpanel->dsi_refresh_flag = 60;
 \t}''',
     'refresh flag')
 
+# Drop sub-60 Hz DFPS entries (e.g. 30 Hz) to prevent low-brightness AMOLED flicker
+rep('''\tdfps_caps->dfps_support = true;
+
+\t/* calculate max and min fps */''',
+    '''\tdfps_caps->dfps_support = true;
+
+\t/* Drop sub-60 Hz DFPS modes (30 Hz flickers badly at low brightness on k6s). */
+\t{
+\t\tu32 keep = 0;
+
+\t\tfor (i = 0; i < dfps_caps->dfps_list_len; i++) {
+\t\t\tif (dfps_caps->dfps_list[i] >= 60)
+\t\t\t\tdfps_caps->dfps_list[keep++] = dfps_caps->dfps_list[i];
+\t\t}
+\t\tif (keep > 0)
+\t\t\tdfps_caps->dfps_list_len = keep;
+\t}
+
+\t/* calculate max and min fps */''',
+    'drop sub-60Hz DFPS')
+
 open(p, 'w').write(s)
 PY
 	info "k6s 90 Hz DFPS driver patch applied"
@@ -2661,13 +2682,13 @@ if "void susfs_set_sus_path_uid_filter" not in s:
           "void susfs_set_sus_path_uid_filter(void __user **user_info) {\n"
           "\tsusfs_set_priority_uid_filter(user_info);\n}\n"
           "void susfs_parse_sus_path_app_strings(void) {\n"
-          "\tsusfs_parse_priority_app_strings();\n}\n"
-          "u32 ksu_original_types_limit __read_mostly = 0;\n")
+          "\tsusfs_parse_priority_app_strings();\n}\n")
 open(susfs_c, "w").write(s)
 
-# Missing hooks required by SukiSU/KernelSU on Linux 5.4:
+# Missing hooks required by SukiSU/EscapeV on Linux 5.4:
 # 1) kernel/reboot.c: ksu_handle_sys_reboot() -> handles supercall/install fd
-#    Without this, manager cannot communicate with KSU and root never works.
+#    and SUSFS commands. Return 0 immediately when consumed so non-CAP_SYS_BOOT
+#    callers (manager app) don't fall through to `return -EPERM`.
 reboot_c = os.path.join(kd, "kernel/reboot.c")
 rs = open(reboot_c).read()
 if "ksu_handle_sys_reboot(" not in rs:
@@ -2679,13 +2700,15 @@ if "ksu_handle_sys_reboot(" not in rs:
     rs = rs.replace(
         hook_anchor,
         "#ifdef CONFIG_KSU\n"
-        "\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n"
+        "\tif (unlikely(ksu_handle_sys_reboot(magic1, magic2, cmd, &arg) == 0))\n"
+        "\t\treturn 0;\n"
         "#endif\n\n" + hook_anchor,
         1,
     )
     open(reboot_c, "w").write(rs)
 
 # 2) fs/read_write.c: ksu_handle_vfs_read() -> init.rc hook for ksud
+#    (exported by EscapeV's drivers/kernelsu/runtime/ksud.c)
 rw_c = os.path.join(kd, "fs/read_write.c")
 rws = open(rw_c).read()
 if "ksu_handle_vfs_read(" not in rws:

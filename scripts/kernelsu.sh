@@ -58,6 +58,10 @@ ksu_registry() {
 		echo "https://github.com/ReSukiSU/ReSukiSU|main|KernelSU|main|main|-|ReSukiSU" ;;
 	rsuntk)
 		echo "https://github.com/rsuntk/KernelSU|main|KernelSU|main|main|susfs-rksu-master|RKSU (rsuntk)" ;;
+	escapev-sukisu)
+		# Use the exact drivers/kernelsu/ directory from RvlDX/EscapeV-Kernel
+		# (proven working on veux 5.4 with SukiSU Nova v3.0.0 + SUSFS v2.4.0 + 3 managers).
+		echo "https://github.com/RvlDX/EscapeV-Kernel|17-susfs|drivers/kernelsu|17-susfs|17-susfs|17-susfs|SukiSU-Nova (EscapeV)" ;;
 	backslashxx)
 		# backslashxx/KernelSU was deleted upstream on 2026-11-24.
 		# Najip/xxKSU is a byte-preserving backup (KSU_VERSION 32733,
@@ -87,6 +91,94 @@ ksu_install() {
 
 	group "Installing ${name}"
 	info "repository: ${repo}"
+
+	# Fast path for escapev-sukisu: sparse-checkout only drivers/kernelsu/ from
+	# EscapeV-Kernel while keeping the user's own VoltageOS kernel source untouched.
+	if [ "$variant" = "escapev-sukisu" ]; then
+		local ref=${requested_ref:-17-susfs}
+		local tmp_dir="${WORKSPACE}/escapev-ksu-src"
+		rm -rf "$tmp_dir" "${KERNEL_DIR}/drivers/kernelsu"
+		git clone --depth 1 --branch "$ref" --filter=blob:none --sparse "$repo" "$tmp_dir" \
+			|| die "failed to sparse-clone ${repo} at ${ref}"
+		git -C "$tmp_dir" sparse-checkout set drivers/kernelsu \
+			|| die "failed to sparse-checkout drivers/kernelsu from ${repo}"
+		cp -a "${tmp_dir}/drivers/kernelsu" "${KERNEL_DIR}/drivers/kernelsu"
+		if [ ! -f "${KERNEL_DIR}/include/linux/static_call.h" ]; then
+			cat >"${KERNEL_DIR}/include/linux/static_call.h" <<'EOF'
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _LINUX_STATIC_CALL_H
+#define _LINUX_STATIC_CALL_H
+
+#include <linux/version.h>
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+#include_next <linux/static_call.h>
+#else
+#include <linux/sukisu_compat.h>
+#endif
+
+#endif /* _LINUX_STATIC_CALL_H */
+EOF
+		fi
+		# Linux 5.4 stores vdso clock mode in struct clocksource.archdata.clock_mode.
+		# Mirror EscapeV's anonymous union in include/linux/clocksource.h so
+		# drivers/kernelsu/extension/cpu_spoof.c compiles cleanly.
+		python3 - "${KERNEL_DIR}/include/linux/clocksource.h" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if "vdso_clock_mode" not in s:
+    if "#include <linux/version.h>" not in s:
+        s = "#include <linux/version.h>\n" + s
+    old = "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n\tstruct arch_clocksource_data archdata;\n#endif"
+    new = (
+        "#ifdef CONFIG_ARCH_CLOCKSOURCE_DATA\n"
+        "\tunion {\n"
+        "\t\tstruct arch_clocksource_data archdata;\n"
+        "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0)\n"
+        "\t\tstruct {\n"
+        "\t\t\tenum vdso_clock_mode vdso_clock_mode;\n"
+        "\t\t};\n"
+        "#endif\n"
+        "\t};\n"
+        "#endif"
+    )
+    assert old in s, "arch_clocksource_data anchor missing in include/linux/clocksource.h"
+    open(p, "w").write(s.replace(old, new, 1))
+elif "#include <linux/version.h>" not in s:
+    open(p, "w").write("#include <linux/version.h>\n" + s)
+PY
+		local head_sha
+		head_sha=$(git -C "$tmp_dir" rev-parse --short HEAD)
+		rm -rf "$tmp_dir"
+
+		local driver_makefile="${KERNEL_DIR}/drivers/Makefile"
+		local driver_kconfig="${KERNEL_DIR}/drivers/Kconfig"
+		if ! grep -qE '^[[:space:]]*obj-\$\(CONFIG_KSU\)[[:space:]]*\+=[[:space:]]*kernelsu/?[[:space:]]*$' "$driver_makefile"; then
+			printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >>"$driver_makefile"
+		fi
+		if ! grep -q 'drivers/kernelsu/Kconfig' "$driver_kconfig"; then
+			sed -i '/^endmenu$/i source "drivers/kernelsu/Kconfig"\n' "$driver_kconfig"
+		fi
+		grep -q 'drivers/kernelsu/Kconfig' "$driver_kconfig" \
+			|| die "failed to wire drivers/kernelsu/Kconfig into drivers/Kconfig"
+
+		local kver
+		kver=$(kernel_version "$KERNEL_DIR" || echo "0.0")
+		export_env KSU_DIR "drivers/kernelsu"
+		export_env KSU_NAME "$name"
+		export_env KSU_REF_RESOLVED "$ref"
+		export_env KSU_VERSION_LABEL "${ref}-${head_sha}"
+		export_env KSU_COMMIT_COUNT "1"
+		export_env KSU_SUSFS_BUNDLED_REFS "17-susfs"
+		export_env UPLOADNAME "-SukiSU-EscapeV_${ref}-${head_sha}"
+		ksu_resolve_hook_mode "${KSU_HOOK_MODE:-none}" "$kver"
+		ok "${name} installed from ${repo} (${ref} @ ${head_sha})"
+		summary "| KernelSU variant | \`${name}\` |"
+		summary "| KernelSU ref | \`${ref}\` -> \`${head_sha}\` |"
+		endgroup
+		return 0
+	fi
 
 	# Decide which ref to check out.
 	local kver ref=$requested_ref
@@ -118,10 +210,12 @@ ksu_install() {
 		warn "Pin KSU_REF (e.g. a tag) if you need reproducible builds."
 	fi
 
-	# The backup's setup.sh still clones the now-deleted upstream URL.
-	# Pre-clone it ourselves so setup.sh sees ${dir}/ and skips that clone.
-	if [ "$variant" = "backslashxx" ] && [ ! -d "${KERNEL_DIR}/${dir}" ]; then
-		group "Cloning xxKSU backup"
+	# Pre-clone the requested ref directly so setup.sh never silently falls back
+	# to the default branch (e.g. SukiSU-Ultra's setup.sh clones with --single-branch
+	# on 'main', causing `git checkout builtin-new` to fail with pathspec error and
+	# silently leave the tree on 'main' without SUSFS or 5.4 built-in support).
+	if [ -n "$ref" ] && [ ! -d "${KERNEL_DIR}/${dir}" ]; then
+		group "Cloning ${name} (${ref})"
 		git clone --depth 1 --branch "$ref" "$repo" "${KERNEL_DIR}/${dir}" \
 			|| die "failed to clone ${repo} at ${ref}"
 		endgroup
@@ -174,8 +268,11 @@ ksu_install() {
 	if [ -n "$ref" ]; then
 		local want
 		want=$(git -C "$ksu_dir" rev-parse --verify --quiet "$ref^{commit}" 2>/dev/null || true)
-		if [ -n "$want" ] && [ "$want" != "$(git -C "$ksu_dir" rev-parse HEAD)" ]; then
-			die "${name} is checked out at ${head_desc}, not the requested ref '${ref}'"
+		if [ -z "$want" ]; then
+			want=$(git ls-remote "$repo" "refs/heads/${ref}" "refs/tags/${ref}^{}" "refs/tags/${ref}" 2>/dev/null | head -n1 | awk '{print $1}')
+		fi
+		if [ -z "$want" ] || [ "$want" != "$(git -C "$ksu_dir" rev-parse HEAD)" ]; then
+			die "${name} is checked out at ${head_desc} ($(git -C "$ksu_dir" rev-parse HEAD)), not the requested ref '${ref}' (${want:-unresolved})"
 		fi
 	fi
 	ok "${name} installed at ${head_desc} (${head_sha})"
